@@ -43,6 +43,11 @@ jobs:
           rustup update stable
           rustup target add ${{ matrix.target }}
 
+      - name: Build set-icon helper
+        run: |
+          mkdir -p target
+          swiftc -O -o target/set-icon scripts/set-icon.swift
+
       - name: Build macOS GUI and CLI
         run: cargo build --locked --release --target ${{ matrix.target }}
 
