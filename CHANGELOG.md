@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/luisitoluis/sam-macos/compare/v1.3.0...v1.4.0) (2026-12-23)
+
+
+### Features
+
+* add set-icon helper build step to release workflow ([c52c3af](https://github.com/luisitoluis/sam-macos/commit/c52c3aff22abfb8f1408d366732f91b445bedd12))
+
 ## [1.3.0](https://github.com/luisitoluis/sam-macos/compare/v1.2.0...v1.3.0) (2026-12-23)
 
 
