@@ -6,7 +6,7 @@
 [![GitHub issues](https://img.shields.io/github/issues/luisitoluis/sam-macos-rs?style=flat&labelColor=0a0a0a&color=ef4444)](https://github.com/luisitoluis/sam-macos-rs/issues)
 [![GitHub Contributors](https://img.shields.io/github/contributors/luisitoluis/sam-macos-rs?style=flat&labelColor=0a0a0a&color=f97316)](https://github.com/luisitoluis/sam-macos-rs/graphs/contributors)
 
-<img src="assets/sam-gui.jpg" alt="Sam" width="49%"> <img src="assets/sam-tui.jpg" alt="sam-tui" width="49%">
+<img src="assets/Sam.jpg" alt="Sam" width="49%"> <img src="assets/sam-tui.jpg" alt="sam-tui" width="49%">
 
 ![Rust](https://img.shields.io/badge/Rust-2024-orange?style=for-the-badge&logo=rust)
 ![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon%20%26%20Intel-black?style=for-the-badge&logo=apple)
