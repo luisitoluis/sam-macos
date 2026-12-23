@@ -15,9 +15,42 @@
 
 use eframe::egui::Color32;
 
-/// Same theme names and colors as the terminal appearance picker.
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// Studio dark design tokens.
+#[allow(dead_code)]
+pub mod studio {
+    use eframe::egui::Color32;
+
+    pub const STAGE: Color32 = Color32::from_rgb(0x08, 0x09, 0x0B);
+    pub const BACKGROUND: Color32 = Color32::from_rgb(0x0E, 0x0F, 0x13);
+    pub const TITLE_BAR: Color32 = Color32::from_rgb(0x11, 0x13, 0x18);
+    pub const PANEL: Color32 = Color32::from_rgb(0x15, 0x17, 0x1C);
+    pub const POPOVER: Color32 = Color32::from_rgb(0x18, 0x1B, 0x21);
+    pub const PANEL_HEADER: Color32 = Color32::from_rgb(0x1A, 0x1D, 0x23);
+    pub const MUTED_BG: Color32 = Color32::from_rgb(0x1C, 0x1F, 0x26);
+    pub const ROW_HOVER: Color32 = Color32::from_rgb(0x1F, 0x23, 0x2B);
+    pub const BORDER: Color32 = Color32::from_rgb(0x24, 0x27, 0x2F);
+    pub const INPUT_BORDER: Color32 = Color32::from_rgb(0x2C, 0x30, 0x3A);
+    pub const SECONDARY_HOVER: Color32 = Color32::from_rgb(0x27, 0x2C, 0x36);
+    pub const SECONDARY_ACTIVE: Color32 = Color32::from_rgb(0x2E, 0x34, 0x40);
+    pub const ROW_SELECTED: Color32 = Color32::from_rgb(0x2A, 0x25, 0x50);
+    pub const FOREGROUND: Color32 = Color32::from_rgb(0xE6, 0xE8, 0xEE);
+    pub const MUTED_FOREGROUND: Color32 = Color32::from_rgb(0x8B, 0x93, 0xA7);
+    pub const ACCENT: Color32 = Color32::from_rgb(0x7C, 0x6C, 0xFF);
+    pub const ACCENT_HOVER: Color32 = Color32::from_rgb(0x8F, 0x81, 0xFF);
+    pub const ACCENT_ACTIVE: Color32 = Color32::from_rgb(0x6A, 0x5A, 0xF0);
+    pub const LIVE: Color32 = Color32::from_rgb(0xFF, 0x3B, 0x4E);
+    pub const LIVE_HOVER: Color32 = Color32::from_rgb(0xFF, 0x5A, 0x6A);
+    pub const LIVE_ACTIVE: Color32 = Color32::from_rgb(0xE5, 0x30, 0x3F);
+    pub const OK: Color32 = Color32::from_rgb(0x34, 0xD3, 0x99);
+    pub const WARN: Color32 = Color32::from_rgb(0xFB, 0xBF, 0x24);
+}
+
+/// Available GUI themes. `Studio` is the default dark theme; the remaining
+/// themes match the terminal picker.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GuiTheme {
+    #[default]
+    Studio,
     Aura,
     Ayu,
     Carbonfox,
@@ -53,17 +86,32 @@ pub enum GuiTheme {
     Zenburn,
 }
 
+/// Semantic color tokens derived from the active theme.
+#[derive(Clone, Copy, Debug)]
 pub struct Palette {
     pub text: Color32,
     pub muted: Color32,
     pub error: Color32,
+    pub ok: Color32,
+    pub warn: Color32,
     pub primary: Color32,
+    pub primary_hover: Color32,
+    pub primary_active: Color32,
     pub background: Color32,
+    pub stage: Color32,
+    pub title_bar: Color32,
+    pub panel: Color32,
+    pub popover: Color32,
+    pub muted_bg: Color32,
+    pub row_hover: Color32,
+    pub row_selected: Color32,
     pub border: Color32,
+    pub input_border: Color32,
 }
 
 impl GuiTheme {
-    pub const ALL: [GuiTheme; 33] = [
+    pub const ALL: [GuiTheme; 34] = [
+        GuiTheme::Studio,
         GuiTheme::Aura,
         GuiTheme::Ayu,
         GuiTheme::Carbonfox,
@@ -101,6 +149,7 @@ impl GuiTheme {
 
     pub fn name(self) -> &'static str {
         match self {
+            GuiTheme::Studio => "studio",
             GuiTheme::Aura => "aura",
             GuiTheme::Ayu => "ayu",
             GuiTheme::Carbonfox => "carbonfox",
@@ -142,7 +191,31 @@ impl GuiTheme {
     }
 
     pub fn palette(self) -> Palette {
+        if self == GuiTheme::Studio {
+            return Palette {
+                text: studio::FOREGROUND,
+                muted: studio::MUTED_FOREGROUND,
+                error: studio::LIVE,
+                ok: studio::OK,
+                warn: studio::WARN,
+                primary: studio::ACCENT,
+                primary_hover: studio::ACCENT_HOVER,
+                primary_active: studio::ACCENT_ACTIVE,
+                background: studio::BACKGROUND,
+                stage: studio::STAGE,
+                title_bar: studio::TITLE_BAR,
+                panel: studio::PANEL,
+                popover: studio::POPOVER,
+                muted_bg: studio::MUTED_BG,
+                row_hover: studio::ROW_HOVER,
+                row_selected: studio::ROW_SELECTED,
+                border: studio::BORDER,
+                input_border: studio::INPUT_BORDER,
+            };
+        }
+
         let (text, muted, error, primary, background, border) = match self {
+            GuiTheme::Studio => unreachable!(),
             GuiTheme::Aura => c(237, 236, 238, 109, 109, 109, 255, 103, 103, 162, 119, 255, 15, 15, 15, 45, 45, 45),
             GuiTheme::Ayu => c(191, 189, 182, 86, 91, 102, 217, 87, 87, 89, 194, 255, 11, 14, 20, 108, 115, 128),
             GuiTheme::Carbonfox => c(242, 244, 248, 125, 132, 143, 238, 83, 150, 51, 177, 255, 22, 22, 22, 48, 48, 48),
@@ -177,21 +250,52 @@ impl GuiTheme {
             GuiTheme::Vesper => c(255, 255, 255, 160, 160, 160, 255, 128, 128, 255, 199, 153, 16, 16, 16, 40, 40, 40),
             GuiTheme::Zenburn => c(220, 220, 204, 159, 159, 159, 204, 147, 147, 140, 208, 211, 63, 63, 63, 95, 95, 95),
         };
+
+        let bg = rgb(background);
+        let fg = rgb(text);
+        let pri = rgb(primary);
+        let brd = rgb(border);
         Palette {
-            text: rgb(text),
+            text: fg,
             muted: rgb(muted),
             error: rgb(error),
-            primary: rgb(primary),
-            background: rgb(background),
-            border: rgb(border),
+            ok: studio::OK,
+            warn: studio::WARN,
+            primary: pri,
+            primary_hover: mix(pri, Color32::WHITE, 0.14),
+            primary_active: mix(pri, Color32::BLACK, 0.14),
+            background: bg,
+            stage: mix(bg, Color32::BLACK, 0.35),
+            title_bar: mix(bg, fg, 0.03),
+            panel: mix(bg, fg, 0.05),
+            popover: mix(bg, fg, 0.07),
+            muted_bg: mix(bg, fg, 0.09),
+            row_hover: mix(bg, fg, 0.11),
+            row_selected: mix(bg, pri, 0.24),
+            border: mix(bg, brd, 0.65),
+            input_border: mix(bg, brd, 0.85),
         }
     }
+}
+
+pub fn mix(base: Color32, tint: Color32, amount: f32) -> Color32 {
+    let [br, bg, bb, ba] = base.to_array();
+    let [tr, tg, tb, _] = tint.to_array();
+    let lerp = |from: u8, to: u8| (from as f32 + (to as f32 - from as f32) * amount).round() as u8;
+    Color32::from_rgba_unmultiplied(lerp(br, tr), lerp(bg, tg), lerp(bb, tb), ba)
+}
+
+pub fn channel_gap(a: Color32, b: Color32) -> u16 {
+    let [ar, ag, ab, _] = a.to_array();
+    let [br, bg, bb, _] = b.to_array();
+    u16::from(ar.abs_diff(br)) + u16::from(ag.abs_diff(bg)) + u16::from(ab.abs_diff(bb))
 }
 
 fn rgb((r, g, b): (u8, u8, u8)) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn c(
     tr: u8, tg: u8, tb: u8, mr: u8, mg: u8, mb: u8, er: u8, eg: u8, eb: u8, pr: u8, pg: u8,
     pb: u8, br: u8, bg: u8, bb: u8, xr: u8, xg: u8, xb: u8,
@@ -211,4 +315,24 @@ fn c(
         (br, bg, bb),
         (xr, xg, xb),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GuiTheme, studio};
+
+    #[test]
+    fn default_theme_is_studio() {
+        assert_eq!(GuiTheme::default(), GuiTheme::Studio);
+    }
+
+    #[test]
+    fn from_name_resolves_studio() {
+        assert_eq!(GuiTheme::from_name("studio"), Some(GuiTheme::Studio));
+    }
+
+    #[test]
+    fn studio_palette_matches_exact_accent_token() {
+        assert_eq!(GuiTheme::Studio.palette().primary, studio::ACCENT);
+    }
 }
