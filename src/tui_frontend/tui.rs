@@ -13,6 +13,17 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+//! Main TUI shell:
+//! - 1-row top bar (`● Sam / <Game>` breadcrumb + tab pills)
+//! - Left rounded library dock (`GAMES`)
+//! - Central `#08090B` stage with hero card, progress bar, achievements & stats
+//! - 2-row bottom status bar with semantic dot & accented key hints
+
+use super::theme::{Palette, Theme};
+use super::widgets::{
+    action_button, badge, card_block, centered, modal_block, panel_block, progress_spans,
+    query_span, tab_pill,
+};
 use super::worker::{self, Job, StatValue, UiEvent};
 use crate::backend::app_lister::{AppModel, AppModelType, cached_owned_apps};
 use crate::backend::stat_definitions::{AchievementInfo, StatInfo};
@@ -23,7 +34,7 @@ use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap};
 use ratatui::{Frame, Terminal};
@@ -41,123 +52,6 @@ enum UpdateCheck {
     Current,
     Available,
     Failed,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Theme {
-    Aura,
-    Ayu,
-    Carbonfox,
-    Catppuccin,
-    CatppuccinFrappe,
-    CatppuccinMacchiato,
-    Cobalt2,
-    Cursor,
-    Dracula,
-    Everforest,
-    Flexoki,
-    Github,
-    Gruvbox,
-    Kanagawa,
-    LucentOrng,
-    Material,
-    Matrix,
-    Mercury,
-    Monokai,
-    Nightowl,
-    Nord,
-    OneDark,
-    Opencode,
-    Orng,
-    OsakaJade,
-    Palenight,
-    Rosepine,
-    Solarized,
-    Synthwave84,
-    Tokyonight,
-    Vercel,
-    Vesper,
-    Zenburn,
-}
-
-impl Theme {
-    const ALL: [Theme; 33] = [
-        Theme::Aura,
-        Theme::Ayu,
-        Theme::Carbonfox,
-        Theme::Catppuccin,
-        Theme::CatppuccinFrappe,
-        Theme::CatppuccinMacchiato,
-        Theme::Cobalt2,
-        Theme::Cursor,
-        Theme::Dracula,
-        Theme::Everforest,
-        Theme::Flexoki,
-        Theme::Github,
-        Theme::Gruvbox,
-        Theme::Kanagawa,
-        Theme::LucentOrng,
-        Theme::Material,
-        Theme::Matrix,
-        Theme::Mercury,
-        Theme::Monokai,
-        Theme::Nightowl,
-        Theme::Nord,
-        Theme::OneDark,
-        Theme::Opencode,
-        Theme::Orng,
-        Theme::OsakaJade,
-        Theme::Palenight,
-        Theme::Rosepine,
-        Theme::Solarized,
-        Theme::Synthwave84,
-        Theme::Tokyonight,
-        Theme::Vercel,
-        Theme::Vesper,
-        Theme::Zenburn,
-    ];
-
-    fn name(self) -> &'static str {
-        match self {
-            Theme::Aura => "aura",
-            Theme::Ayu => "ayu",
-            Theme::Carbonfox => "carbonfox",
-            Theme::Catppuccin => "catppuccin",
-            Theme::CatppuccinFrappe => "catppuccin-frappe",
-            Theme::CatppuccinMacchiato => "catppuccin-macchiato",
-            Theme::Cobalt2 => "cobalt2",
-            Theme::Cursor => "cursor",
-            Theme::Dracula => "dracula",
-            Theme::Everforest => "everforest",
-            Theme::Flexoki => "flexoki",
-            Theme::Github => "github",
-            Theme::Gruvbox => "gruvbox",
-            Theme::Kanagawa => "kanagawa",
-            Theme::LucentOrng => "lucent-orng",
-            Theme::Material => "material",
-            Theme::Matrix => "matrix",
-            Theme::Mercury => "mercury",
-            Theme::Monokai => "monokai",
-            Theme::Nightowl => "nightowl",
-            Theme::Nord => "nord",
-            Theme::OneDark => "one-dark",
-            Theme::Opencode => "opencode",
-            Theme::Orng => "orng",
-            Theme::OsakaJade => "osaka-jade",
-            Theme::Palenight => "palenight",
-            Theme::Rosepine => "rosepine",
-            Theme::Solarized => "solarized",
-            Theme::Synthwave84 => "synthwave84",
-            Theme::Tokyonight => "tokyonight",
-            Theme::Vercel => "vercel",
-            Theme::Vesper => "vesper",
-            Theme::Zenburn => "zenburn",
-        }
-    }
-
-    fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|theme| theme.name() == name)
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -277,6 +171,7 @@ fn event_loop(
 impl App {
     fn new(jobs: Sender<Job>, events: Receiver<UiEvent>, worker: JoinHandle<()>) -> Self {
         let (update_tx, update_rx) = mpsc::channel();
+        let default_theme = Theme::default();
         Self {
             jobs,
             events,
@@ -297,14 +192,14 @@ impl App {
             confirm_accept: false,
             notice: Some(Ok(Message::Phrase(Id::LoadingLibrary))),
             language: Language::from_locale(),
-            theme: Theme::Opencode,
+            theme: default_theme,
             appearance: false,
             theme_query: String::new(),
             theme_index: Theme::ALL
                 .iter()
-                .position(|theme| *theme == Theme::Opencode)
+                .position(|theme| *theme == default_theme)
                 .unwrap_or(0),
-            theme_saved: Theme::Opencode,
+            theme_saved: default_theme,
             update_tx,
             update_rx,
             update_check: UpdateCheck::Idle,
@@ -802,8 +697,6 @@ impl App {
 
     fn activate(&mut self) {
         if self.pane == Pane::Library {
-            // Opening queues behind a library refresh, so the cached list
-            // stays usable while it runs.
             if self.inflight > u32::from(self.loading_apps) {
                 return;
             }
@@ -975,73 +868,156 @@ impl App {
 
     fn draw(&mut self, frame: &mut Frame) {
         let area = frame.area();
-        let background = palette(self.theme).background;
+        let palette = self.theme.palette();
         frame.render_widget(
-            Block::default().style(Style::default().bg(background)),
+            Block::default().style(Style::default().bg(palette.background)),
             area,
         );
-        let rows = Layout::vertical([Constraint::Min(1), Constraint::Length(3)]).split(area);
-        let library_width = (area.width as u32 * 34 / 100).clamp(28, 42) as u16;
-        let columns = Layout::horizontal([
-            Constraint::Length(library_width.min(area.width.saturating_sub(24))),
-            Constraint::Min(24),
+
+        let rows = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Min(1),
+            Constraint::Length(3),
         ])
-        .split(rows[0]);
-        self.draw_library(frame, columns[0]);
-        self.draw_game(frame, columns[1]);
-        self.draw_status(frame, rows[1]);
+        .split(area);
+
+        self.draw_title_bar(frame, rows[0], &palette);
+
+        let library_width = (area.width as u32 * 30 / 100).clamp(28, 40) as u16;
+        let columns = Layout::horizontal([
+            Constraint::Length(library_width.min(area.width.saturating_sub(26))),
+            Constraint::Min(26),
+        ])
+        .split(rows[1]);
+
+        self.draw_library(frame, columns[0], &palette);
+        self.draw_game(frame, columns[1], &palette);
+        self.draw_status(frame, rows[2], &palette);
+
         if self.help {
-            self.draw_help(frame, area);
+            self.draw_help(frame, area, &palette);
         }
         if self.settings {
             if self.appearance {
-                self.draw_appearance(frame, area);
+                self.draw_appearance(frame, area, &palette);
             } else {
-                self.draw_settings(frame, area);
+                self.draw_settings(frame, area, &palette);
             }
         }
         if self.confirm.is_some() {
-            self.draw_confirm(frame, area);
+            self.draw_confirm(frame, area, &palette);
         }
     }
 
-    fn draw_library(&mut self, frame: &mut Frame, area: Rect) {
-        let palette = palette(self.theme);
+    fn draw_title_bar(&self, frame: &mut Frame, area: Rect, palette: &Palette) {
+        frame.render_widget(
+            Block::default().style(palette.title_style),
+            area,
+        );
+        let mut left = vec![
+            Span::styled(" ● ", Style::default().fg(palette.accent_color).bg(palette.title_bar)),
+            Span::styled(
+                "Sam",
+                Style::default()
+                    .fg(palette.text_color)
+                    .bg(palette.title_bar)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(" / ", Style::default().fg(palette.muted_color).bg(palette.title_bar)),
+        ];
+        if let Some(game) = self.game.as_ref() {
+            left.push(Span::styled(
+                game.name.clone(),
+                Style::default()
+                    .fg(palette.text_color)
+                    .bg(palette.title_bar)
+                    .add_modifier(Modifier::BOLD),
+            ));
+        } else {
+            left.push(Span::styled(
+                text::t(self.language, Id::Library),
+                Style::default().fg(palette.muted_color).bg(palette.title_bar),
+            ));
+        }
+
+        let cols = Layout::horizontal([Constraint::Min(1), Constraint::Length(34)]).split(area);
+        frame.render_widget(Paragraph::new(Line::from(left)), cols[0]);
+
+        let right = if let Some(game) = self.game.as_ref() {
+            Line::from(vec![
+                tab_pill(
+                    text::t(self.language, Id::Achievements),
+                    game.tab == GameTab::Achievements,
+                    palette,
+                ),
+                Span::styled(" ", palette.title_style),
+                tab_pill(
+                    text::t(self.language, Id::Stats),
+                    game.tab == GameTab::Stats,
+                    palette,
+                ),
+                Span::styled(" ", palette.title_style),
+            ])
+        } else {
+            Line::from(Span::styled(
+                format!("v{} ", env!("CARGO_PKG_VERSION")),
+                Style::default().fg(palette.muted_color).bg(palette.title_bar),
+            ))
+        };
+        frame.render_widget(
+            Paragraph::new(right).alignment(Alignment::Right),
+            cols[1],
+        );
+    }
+
+    fn draw_library(&mut self, frame: &mut Frame, area: Rect, palette: &Palette) {
         let focused = self.pane == Pane::Library && !self.overlay();
-        let block = library_block(text::t(self.language, Id::Library), focused, &palette);
+        let block = panel_block(text::t(self.language, Id::Library), focused, palette);
         let inner = block.inner(area);
         frame.render_widget(block, area);
+
         let parts = Layout::vertical([
             Constraint::Length(1),
             Constraint::Length(1),
             Constraint::Min(1),
-            Constraint::Length(1),
         ])
         .split(inner);
 
         frame.render_widget(
-            Paragraph::new(query_line(
+            Paragraph::new(Line::from(query_span(
                 text::t(self.language, Id::SearchGames),
                 &self.search,
                 self.typing == Some(Typing::Search),
-                &palette,
-            )),
+                palette.muted_bg,
+                palette,
+            )))
+            .style(Style::default().bg(palette.muted_bg)),
             parts[0],
         );
+
         let apps = self.visible_apps();
-        let mark = if self.hide_junk { "[x]" } else { "[ ]" };
+        let mark = if self.hide_junk { "●" } else { "○" };
+        let mark_color = if self.hide_junk {
+            palette.accent_color
+        } else {
+            palette.muted_color
+        };
+        let meta_cols = Layout::horizontal([Constraint::Min(1), Constraint::Length(14)]).split(parts[1]);
         frame.render_widget(
             Paragraph::new(Line::from(vec![
+                Span::styled(mark, Style::default().fg(mark_color).bg(palette.panel)),
                 Span::styled(
-                    format!("{mark} {}", text::t(self.language, Id::HideJunk)),
-                    palette.dim,
-                ),
-                Span::styled(
-                    format!("   {}", text::shown(self.language, apps.len())),
+                    format!(" {}", text::t(self.language, Id::HideJunk)),
                     palette.dim,
                 ),
             ])),
-            parts[1],
+            meta_cols[0],
+        );
+        frame.render_widget(
+            Paragraph::new(text::shown(self.language, apps.len()))
+                .style(palette.dim)
+                .alignment(Alignment::Right),
+            meta_cols[1],
         );
 
         if self.library_index >= apps.len() {
@@ -1057,7 +1033,6 @@ impl App {
             frame.render_widget(
                 Paragraph::new(message)
                     .style(palette.dim)
-                    .alignment(Alignment::Left)
                     .wrap(Wrap { trim: true }),
                 parts[2],
             );
@@ -1065,14 +1040,20 @@ impl App {
             let items: Vec<ListItem> = apps
                 .iter()
                 .map(|app| {
-                    let open = open_id == Some(app.app_id);
-                    let marker = if open { "● " } else { "  " };
-                    let mut label = format!("{marker}{}", app.app_name);
+                    let is_open = open_id == Some(app.app_id);
+                    let marker = if is_open {
+                        Span::styled("● ", Style::default().fg(palette.accent_color))
+                    } else {
+                        Span::raw("  ")
+                    };
+                    let mut spans = vec![marker, Span::raw(app.app_name.clone())];
                     if !matches!(app.app_type, AppModelType::App) {
-                        label.push_str(" · ");
-                        label.push_str(text::t(self.language, kind_id(app.app_type)));
+                        spans.push(Span::styled(
+                            format!(" · {}", text::t(self.language, kind_id(app.app_type))),
+                            Style::default().fg(palette.muted_color),
+                        ));
                     }
-                    ListItem::new(label)
+                    ListItem::new(Line::from(spans))
                 })
                 .collect();
             let mut state = ListState::default();
@@ -1086,104 +1067,122 @@ impl App {
                 &mut state,
             );
         }
-        frame.render_widget(
-            Paragraph::new(format!("Sam {}", env!("CARGO_PKG_VERSION"))).style(palette.dim),
-            parts[3],
-        );
     }
 
-    fn draw_game(&mut self, frame: &mut Frame, area: Rect) {
-        let palette = palette(self.theme);
+    fn draw_game(&mut self, frame: &mut Frame, area: Rect, palette: &Palette) {
         let focused = self.pane == Pane::Game && !self.overlay();
-        let title = self
-            .game
-            .as_ref()
-            .map(|game| game.name.as_str())
-            .unwrap_or("");
-        let block = bordered(title, focused, &palette);
-        let inner = block.inner(area);
-        frame.render_widget(block, area);
+        let stage_border = if focused {
+            palette.accent_color
+        } else {
+            palette.border_color
+        };
+        let stage = card_block(palette.stage, stage_border, 1);
+        let inner = stage.inner(area);
+        frame.render_widget(stage, area);
+
         let Some(game) = self.game.as_mut() else {
-            let body =
-                Layout::vertical([Constraint::Percentage(35), Constraint::Min(1)]).split(inner);
+            let body = Layout::vertical([
+                Constraint::Percentage(38),
+                Constraint::Length(1),
+                Constraint::Length(1),
+                Constraint::Length(1),
+                Constraint::Min(1),
+            ])
+            .split(inner);
+            frame.render_widget(
+                Paragraph::new(Line::from(vec![
+                    Span::styled("● ", Style::default().fg(palette.accent_color)),
+                    Span::styled(
+                        "Sam",
+                        Style::default()
+                            .fg(palette.text_color)
+                            .add_modifier(Modifier::BOLD),
+                    ),
+                ]))
+                .style(palette.stage_style)
+                .alignment(Alignment::Center),
+                body[1],
+            );
             frame.render_widget(
                 Paragraph::new(text::t(self.language, Id::SelectGame))
-                    .style(palette.dim)
+                    .style(Style::default().fg(palette.muted_color).bg(palette.stage))
                     .alignment(Alignment::Center)
                     .wrap(Wrap { trim: true }),
-                body[1],
+                body[3],
             );
             return;
         };
+
         let language = self.language;
-        let header = format!(
-            "{} · {} · {}",
-            game.app_id,
-            text::t(language, kind_id(game.kind)),
-            game.developer
-        );
-        let achievements_label = text::t(language, Id::Achievements);
-        let stats_label = text::t(language, Id::Stats);
+        let unlocked = game.achievements.iter().filter(|a| a.is_achieved).count();
+        let total = game.achievements.len();
         let tab = game.tab;
         let detail_height = match tab {
             GameTab::Achievements => 4,
             GameTab::Stats => 3,
         };
+
         let parts = Layout::vertical([
-            Constraint::Length(1),
-            Constraint::Length(1),
+            Constraint::Length(4),
             Constraint::Length(1),
             Constraint::Min(1),
             Constraint::Length(detail_height),
         ])
         .split(inner);
-        frame.render_widget(Paragraph::new(header).style(palette.dim), parts[0]);
-        let tabs = Line::from(vec![
-            Span::styled(
-                format!(" {achievements_label} "),
-                if tab == GameTab::Achievements {
-                    palette.selected
-                } else {
-                    palette.dim
-                },
-            ),
-            Span::styled("  ", palette.fg),
-            Span::styled(
-                format!(" {stats_label} "),
-                if tab == GameTab::Stats {
-                    palette.selected
-                } else {
-                    palette.dim
-                },
-            ),
-        ]);
-        frame.render_widget(Paragraph::new(tabs), parts[1]);
+
+        // Hero header card inside the central stage.
+        let hero_block = card_block(palette.panel, palette.border_color, 1);
+        let hero_inner = hero_block.inner(parts[0]);
+        frame.render_widget(hero_block, parts[0]);
+        let hero_rows =
+            Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).split(hero_inner);
+
+        let mut meta = format!("{} · {}", game.app_id, text::t(language, kind_id(game.kind)));
+        if !game.developer.is_empty() {
+            meta.push_str(" · ");
+            meta.push_str(&game.developer);
+        }
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(
+                    game.name.clone(),
+                    Style::default()
+                        .fg(palette.text_color)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(format!("  {meta}"), Style::default().fg(palette.muted_color)),
+            ])),
+            hero_rows[0],
+        );
+
+        let mut progress_line = Vec::new();
+        if total > 0 {
+            let pct = (unlocked as f32 / total as f32 * 100.0).round();
+            progress_line.extend(progress_spans(unlocked, total, 18, palette));
+            progress_line.push(Span::styled(
+                format!("  {unlocked}/{total} ({pct:.0}%)"),
+                Style::default().fg(palette.muted_color),
+            ));
+        } else {
+            progress_line.push(Span::styled(
+                text::unlocked(language, unlocked, total),
+                Style::default().fg(palette.muted_color),
+            ));
+        }
+        frame.render_widget(Paragraph::new(Line::from(progress_line)), hero_rows[1]);
 
         match tab {
             GameTab::Achievements => {
-                let unlocked = game
-                    .achievements
-                    .iter()
-                    .filter(|achievement| achievement.is_achieved)
-                    .count();
-                let bar = progress_bar(unlocked, game.achievements.len(), 10);
                 frame.render_widget(
-                    Paragraph::new(Line::from(vec![
-                        Span::styled(
-                            format!(
-                                "{}  {bar}  ",
-                                text::unlocked(language, unlocked, game.achievements.len())
-                            ),
-                            palette.dim,
-                        ),
-                        query_span(
-                            text::t(language, Id::FilterAchievements),
-                            &game.achievement_query,
-                            self.typing == Some(Typing::AchievementFilter),
-                            &palette,
-                        ),
-                    ])),
-                    parts[2],
+                    Paragraph::new(Line::from(query_span(
+                        text::t(language, Id::FilterAchievements),
+                        &game.achievement_query,
+                        self.typing == Some(Typing::AchievementFilter),
+                        palette.muted_bg,
+                        palette,
+                    )))
+                    .style(Style::default().bg(palette.muted_bg)),
+                    parts[1],
                 );
                 let visible = visible_achievements(game);
                 if game.achievement_index >= visible.len() {
@@ -1193,23 +1192,29 @@ impl App {
                     .iter()
                     .map(|index| {
                         let achievement = &game.achievements[*index];
-                        let mark = if achievement.permission != 0 {
-                            "[-]"
+                        let (mark, mark_color) = if achievement.permission != 0 {
+                            ("⊘ ", palette.warn_color)
                         } else if achievement.is_achieved {
-                            "[x]"
+                            ("✓ ", palette.ok_color)
                         } else {
-                            "[ ]"
+                            ("○ ", palette.muted_color)
                         };
                         let name = if achievement.name.is_empty() {
                             achievement.id.as_str()
                         } else {
                             achievement.name.as_str()
                         };
-                        let percent = achievement
-                            .global_achieved_percent
-                            .map(|percent| format!("  {percent:.0}%"))
-                            .unwrap_or_default();
-                        ListItem::new(format!("{mark} {name}{percent}"))
+                        let mut spans = vec![
+                            Span::styled(mark, Style::default().fg(mark_color)),
+                            Span::raw(name.to_string()),
+                        ];
+                        if let Some(percent) = achievement.global_achieved_percent {
+                            spans.push(Span::styled(
+                                format!("  {percent:.0}%"),
+                                Style::default().fg(palette.muted_color),
+                            ));
+                        }
+                        ListItem::new(Line::from(spans))
                     })
                     .collect();
                 let mut state = ListState::default();
@@ -1218,34 +1223,35 @@ impl App {
                 }
                 frame.render_stateful_widget(
                     List::new(items)
-                        .style(palette.fg)
+                        .style(palette.stage_style)
                         .highlight_style(palette.selected)
                         .highlight_symbol(""),
-                    parts[3],
+                    parts[2],
                     &mut state,
                 );
-                let selected = visible
+                let detail_block = card_block(palette.panel, palette.border_color, 1);
+                let detail_inner = detail_block.inner(parts[3]);
+                frame.render_widget(detail_block, parts[3]);
+                let detail = visible
                     .get(game.achievement_index)
-                    .map(|index| &game.achievements[*index]);
-                let detail = selected
-                    .map(|achievement| achievement_detail(achievement, language))
+                    .map(|index| achievement_detail_lines(&game.achievements[*index], language, palette))
                     .unwrap_or_default();
                 frame.render_widget(
-                    Paragraph::new(detail)
-                        .style(palette.dim)
-                        .wrap(Wrap { trim: true }),
-                    parts[4],
+                    Paragraph::new(detail).wrap(Wrap { trim: true }),
+                    detail_inner,
                 );
             }
             GameTab::Stats => {
                 frame.render_widget(
-                    Paragraph::new(query_line(
+                    Paragraph::new(Line::from(query_span(
                         text::t(language, Id::FilterStats),
                         &game.stat_query,
                         self.typing == Some(Typing::StatFilter),
-                        &palette,
-                    )),
-                    parts[2],
+                        palette.muted_bg,
+                        palette,
+                    )))
+                    .style(Style::default().bg(palette.muted_bg)),
+                    parts[1],
                 );
                 let visible = visible_stats(game);
                 if game.stat_index >= visible.len() {
@@ -1270,12 +1276,23 @@ impl App {
                         } else {
                             ""
                         };
-                        let value = if protected {
-                            draft.to_string()
+                        let value_span = if protected {
+                            Span::styled(
+                                format!(" {draft} "),
+                                Style::default().fg(palette.warn_color),
+                            )
                         } else {
-                            format!("[{draft}{cursor}]")
+                            Span::styled(
+                                format!(" {draft}{cursor} "),
+                                Style::default()
+                                    .fg(palette.text_color)
+                                    .bg(palette.muted_bg),
+                            )
                         };
-                        ListItem::new(format!("{name}  {value}"))
+                        ListItem::new(Line::from(vec![
+                            Span::raw(format!("{name}  ")),
+                            value_span,
+                        ]))
                     })
                     .collect();
                 let mut state = ListState::default();
@@ -1284,51 +1301,72 @@ impl App {
                 }
                 frame.render_stateful_widget(
                     List::new(items)
-                        .style(palette.fg)
+                        .style(palette.stage_style)
                         .highlight_style(palette.selected)
                         .highlight_symbol(""),
-                    parts[3],
+                    parts[2],
                     &mut state,
                 );
+                let detail_block = card_block(palette.panel, palette.border_color, 1);
+                let detail_inner = detail_block.inner(parts[3]);
+                frame.render_widget(detail_block, parts[3]);
                 let detail = visible
                     .get(game.stat_index)
-                    .map(|index| stat_detail(&game.stats[*index], language))
+                    .map(|index| stat_detail_lines(&game.stats[*index], language, palette))
                     .unwrap_or_default();
                 frame.render_widget(
-                    Paragraph::new(detail)
-                        .style(palette.dim)
-                        .wrap(Wrap { trim: true }),
-                    parts[4],
+                    Paragraph::new(detail).wrap(Wrap { trim: true }),
+                    detail_inner,
                 );
             }
         }
     }
 
-    fn draw_status(&self, frame: &mut Frame, area: Rect) {
-        let palette = palette(self.theme);
+    fn draw_status(&self, frame: &mut Frame, area: Rect, palette: &Palette) {
         let block = Block::default()
             .borders(Borders::TOP)
-            .border_style(palette.border)
-            .style(palette.fg);
+            .border_style(Style::default().fg(palette.border_color).bg(palette.title_bar))
+            .style(palette.title_style);
         let inner = block.inner(area);
         frame.render_widget(block, area);
         let rows = Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).split(inner);
-        let message = if self.inflight > 0 && !matches!(self.notice, Some(Err(_))) {
-            text::t(self.language, Id::TalkingToSteam).to_string()
+
+        let (dot_color, message) = if self.inflight > 0 && !matches!(self.notice, Some(Err(_))) {
+            (
+                palette.warn_color,
+                text::t(self.language, Id::TalkingToSteam).to_string(),
+            )
         } else {
             match &self.notice {
-                Some(Ok(message)) => message.text(self.language),
-                Some(Err(message)) => message.text(self.language),
-                None => text::t(self.language, Id::Ready).to_string(),
+                Some(Ok(message)) => (palette.ok_color, message.text(self.language)),
+                Some(Err(message)) => (palette.error_color, message.text(self.language)),
+                None => (palette.ok_color, text::t(self.language, Id::Ready).to_string()),
             }
         };
-        let style = if matches!(self.notice, Some(Err(_))) && self.inflight == 0 {
-            palette.error
-        } else {
-            palette.fg
-        };
-        frame.render_widget(Paragraph::new(message).style(style), rows[0]);
-        frame.render_widget(Paragraph::new(self.hint_line(&palette)), rows[1]);
+
+        let status_cols = Layout::horizontal([Constraint::Min(1), Constraint::Length(16)]).split(rows[0]);
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(" ● ", Style::default().fg(dot_color).bg(palette.title_bar)),
+                Span::styled(
+                    message,
+                    Style::default()
+                        .fg(palette.text_color)
+                        .bg(palette.title_bar),
+                ),
+            ])),
+            status_cols[0],
+        );
+        frame.render_widget(
+            Paragraph::new(format!("Sam {} ", env!("CARGO_PKG_VERSION")))
+                .style(Style::default().fg(palette.muted_color).bg(palette.title_bar))
+                .alignment(Alignment::Right),
+            status_cols[1],
+        );
+        frame.render_widget(
+            Paragraph::new(self.hint_line(palette)),
+            rows[1],
+        );
     }
 
     fn hint_line(&self, palette: &Palette) -> Line<'static> {
@@ -1339,13 +1377,7 @@ impl App {
                 ("enter", String::new()),
                 ("esc", text::t(language, Id::Cancel).to_string()),
             ]
-        } else if self.appearance {
-            vec![
-                ("↑↓", String::new()),
-                ("enter", String::new()),
-                ("esc", text::t(language, Id::Cancel).to_string()),
-            ]
-        } else if self.settings || self.help {
+        } else if self.appearance || self.settings || self.help {
             vec![
                 ("↑↓", String::new()),
                 ("enter", String::new()),
@@ -1391,27 +1423,33 @@ impl App {
                 ("?", text::t(language, Id::Help).to_string()),
             ]
         };
-        let mut spans = Vec::new();
+
+        let mut spans = vec![Span::styled(" ", palette.title_style)];
         for (index, (key, label)) in commands.iter().enumerate() {
             if index > 0 {
-                spans.push(Span::styled("  ", palette.fg));
+                spans.push(Span::styled("  ", palette.title_style));
             }
             spans.push(Span::styled(
-                (*key).to_string(),
-                palette.focus.add_modifier(Modifier::BOLD),
+                format!(" {key} "),
+                Style::default()
+                    .fg(palette.accent_color)
+                    .bg(palette.muted_bg)
+                    .add_modifier(Modifier::BOLD),
             ));
             if !label.is_empty() {
-                spans.push(Span::styled(format!(" {label}"), palette.dim));
+                spans.push(Span::styled(
+                    format!(" {label}"),
+                    Style::default().fg(palette.muted_color).bg(palette.title_bar),
+                ));
             }
         }
         Line::from(spans)
     }
 
-    fn draw_settings(&self, frame: &mut Frame, area: Rect) {
-        let palette = palette(self.theme);
-        let popup = centered(area, 62, 18);
+    fn draw_settings(&self, frame: &mut Frame, area: Rect, palette: &Palette) {
+        let popup = centered(area, 60, 20);
         frame.render_widget(Clear, popup);
-        let block = bordered(text::t(self.language, Id::Settings), true, &palette);
+        let block = modal_block(text::t(self.language, Id::Settings), palette);
         let inner = block.inner(popup);
         frame.render_widget(block, popup);
 
@@ -1420,17 +1458,22 @@ impl App {
                 self.settings_index == 0,
                 text::t(self.language, Id::Appearance),
                 self.theme.name(),
-                &palette,
+                palette,
             ),
             Line::from(""),
-            Line::from(text::t(self.language, Id::Language)).style(palette.dim),
+            Line::from(Span::styled(
+                text::t(self.language, Id::Language).to_uppercase(),
+                Style::default()
+                    .fg(palette.muted_color)
+                    .add_modifier(Modifier::BOLD),
+            )),
         ];
         for (index, language) in Language::ALL.iter().enumerate() {
             lines.push(settings_row(
                 self.settings_index == index + 1,
                 self.language == *language,
                 language.native_name(),
-                &palette,
+                palette,
             ));
         }
         lines.push(Line::from(""));
@@ -1438,7 +1481,7 @@ impl App {
             self.settings_index == Language::ALL.len() + 1,
             text::t(self.language, Id::CheckUpdates),
             self.update_label(),
-            &palette,
+            palette,
         ));
 
         let languages = Language::ALL.len();
@@ -1466,24 +1509,25 @@ impl App {
         text::t(self.language, id)
     }
 
-    fn draw_appearance(&self, frame: &mut Frame, area: Rect) {
-        let palette = palette(self.theme);
-        let popup = centered(area, 42, 20);
+    fn draw_appearance(&self, frame: &mut Frame, area: Rect, palette: &Palette) {
+        let popup = centered(area, 42, 22);
         frame.render_widget(Clear, popup);
-        let block = bordered(text::t(self.language, Id::Appearance), true, &palette);
+        let block = modal_block(text::t(self.language, Id::Appearance), palette);
         let inner = block.inner(popup);
         frame.render_widget(block, popup);
         let parts = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).split(inner);
-        let search = if self.theme_query.is_empty() {
-            Line::from(vec![
-                Span::styled("/ ", palette.dim),
-                Span::styled(text::t(self.language, Id::Search), palette.dim),
-                Span::styled("▍", palette.focus),
-            ])
-        } else {
-            Line::from(Span::styled(format!("/ {}▍", self.theme_query), palette.fg))
-        };
-        frame.render_widget(Paragraph::new(search), parts[0]);
+
+        frame.render_widget(
+            Paragraph::new(Line::from(query_span(
+                text::t(self.language, Id::Search),
+                &self.theme_query,
+                true,
+                palette.muted_bg,
+                palette,
+            )))
+            .style(Style::default().bg(palette.muted_bg)),
+            parts[0],
+        );
 
         let themes = self.filtered_themes();
         let height = parts[1].height as usize;
@@ -1497,44 +1541,47 @@ impl App {
                 let active = index == self.theme_index;
                 let current = *theme == self.theme_saved;
                 let style = if active {
-                    palette.focus.add_modifier(Modifier::BOLD)
+                    palette.selected
                 } else if current {
-                    palette.focus
+                    Style::default().fg(palette.accent_color)
                 } else {
-                    palette.fg
+                    Style::default().fg(palette.text_color)
                 };
-                Line::from(format!(" ● {}", theme.name())).style(style)
+                let dot = if active || current { "●" } else { "○" };
+                Line::from(format!(" {dot} {}", theme.name())).style(style)
             })
             .collect();
         frame.render_widget(Paragraph::new(lines), parts[1]);
     }
 
-    fn draw_help(&self, frame: &mut Frame, area: Rect) {
-        let palette = palette(self.theme);
-        let popup = centered(area, 62, 20);
+    fn draw_help(&self, frame: &mut Frame, area: Rect, palette: &Palette) {
+        let popup = centered(area, 58, 22);
         frame.render_widget(Clear, popup);
-        let block = bordered(text::t(self.language, Id::Help), true, &palette);
+        let block = modal_block(text::t(self.language, Id::Help), palette);
         let inner = block.inner(popup);
         frame.render_widget(block, popup);
         let language = self.language;
+        let section = Style::default()
+            .fg(palette.accent_color)
+            .add_modifier(Modifier::BOLD);
         let lines = vec![
-            Line::from(text::t(language, Id::Library)).style(palette.focus),
-            help_row("?", text::t(language, Id::Help), &palette),
-            help_row("/", text::t(language, Id::SearchGames), &palette),
-            help_row("↑↓", "j k", &palette),
-            help_row("r", text::t(language, Id::Refresh), &palette),
-            help_row("h", text::t(language, Id::HideJunk), &palette),
-            help_row("s", text::t(language, Id::Settings), &palette),
-            help_row("q", text::t(language, Id::Quit), &palette),
+            Line::from(text::t(language, Id::Library).to_uppercase()).style(section),
+            help_row("?", text::t(language, Id::Help), palette),
+            help_row("/", text::t(language, Id::SearchGames), palette),
+            help_row("↑↓", "j k", palette),
+            help_row("r", text::t(language, Id::Refresh), palette),
+            help_row("h", text::t(language, Id::HideJunk), palette),
+            help_row("s", text::t(language, Id::Settings), palette),
+            help_row("q", text::t(language, Id::Quit), palette),
             Line::from(""),
-            Line::from(text::t(language, Id::Achievements)).style(palette.focus),
-            help_row("esc", text::t(language, Id::BackLibrary), &palette),
-            help_row("tab", text::t(language, Id::Stats), &palette),
-            help_row("space", "[x]", &palette),
-            help_row("u", text::t(language, Id::UnlockAll), &palette),
-            help_row("x", text::t(language, Id::ResetAll), &palette),
-            help_row("l", text::t(language, Id::Launch), &palette),
-            help_row("enter", text::t(language, Id::Save), &palette),
+            Line::from(text::t(language, Id::Achievements).to_uppercase()).style(section),
+            help_row("esc", text::t(language, Id::BackLibrary), palette),
+            help_row("tab", text::t(language, Id::Stats), palette),
+            help_row("space", "✓ / ○", palette),
+            help_row("u", text::t(language, Id::UnlockAll), palette),
+            help_row("x", text::t(language, Id::ResetAll), palette),
+            help_row("l", text::t(language, Id::Launch), palette),
+            help_row("enter", text::t(language, Id::Save), palette),
         ];
         let height = inner.height as usize;
         frame.render_widget(
@@ -1543,16 +1590,16 @@ impl App {
         );
     }
 
-    fn draw_confirm(&self, frame: &mut Frame, area: Rect) {
+    fn draw_confirm(&self, frame: &mut Frame, area: Rect, palette: &Palette) {
         let Some(confirm) = self.confirm else {
             return;
         };
-        let palette = palette(self.theme);
-        let popup = centered(area, 62, 8);
+        let popup = centered(area, 58, 9);
         frame.render_widget(Clear, popup);
-        let block = bordered(text::t(self.language, Id::Confirm), true, &palette);
+        let block = modal_block(text::t(self.language, Id::Confirm), palette);
         let inner = block.inner(popup);
         frame.render_widget(block, popup);
+
         let question = match confirm {
             Confirm::UnlockAll => text::t(self.language, Id::UnlockPrompt),
             Confirm::Reset => text::t(self.language, Id::ResetPrompt),
@@ -1560,198 +1607,28 @@ impl App {
         let parts = Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).split(inner);
         frame.render_widget(
             Paragraph::new(question)
-                .style(palette.fg)
+                .style(Style::default().fg(palette.text_color))
                 .wrap(Wrap { trim: true }),
             parts[0],
         );
-        let cancel = button(
+        let cancel = action_button(
             text::t(self.language, Id::Cancel),
             !self.confirm_accept,
-            &palette,
+            false,
+            palette,
         );
-        let continue_label = button(
+        let continue_label = action_button(
             text::t(self.language, Id::Continue),
             self.confirm_accept,
-            &palette,
+            confirm == Confirm::Reset,
+            palette,
         );
         frame.render_widget(
-            Paragraph::new(Line::from(vec![cancel, Span::raw("   "), continue_label])),
+            Paragraph::new(Line::from(vec![cancel, Span::raw("  "), continue_label]))
+                .alignment(Alignment::Right),
             parts[1],
         );
     }
-}
-
-struct Palette {
-    fg: Style,
-    dim: Style,
-    error: Style,
-    selected: Style,
-    border: Style,
-    focus: Style,
-    background: Color,
-}
-
-fn palette(theme: Theme) -> Palette {
-    let (text, muted, error, primary, background, border) = match theme {
-        Theme::Aura => c(
-            237, 236, 238, 109, 109, 109, 255, 103, 103, 162, 119, 255, 15, 15, 15, 45, 45, 45,
-        ),
-        Theme::Ayu => c(
-            191, 189, 182, 86, 91, 102, 217, 87, 87, 89, 194, 255, 11, 14, 20, 108, 115, 128,
-        ),
-        Theme::Carbonfox => c(
-            242, 244, 248, 125, 132, 143, 238, 83, 150, 51, 177, 255, 22, 22, 22, 48, 48, 48,
-        ),
-        Theme::Catppuccin => c(
-            205, 214, 244, 147, 153, 178, 243, 139, 168, 137, 180, 250, 30, 30, 46, 49, 50, 68,
-        ),
-        Theme::CatppuccinFrappe => c(
-            198, 208, 245, 148, 156, 184, 231, 130, 132, 141, 164, 226, 48, 52, 70, 65, 69, 89,
-        ),
-        Theme::CatppuccinMacchiato => c(
-            202, 211, 245, 147, 154, 183, 237, 135, 150, 138, 173, 244, 36, 39, 58, 54, 58, 79,
-        ),
-        Theme::Cobalt2 => c(
-            255, 255, 255, 173, 183, 201, 255, 0, 136, 0, 136, 255, 25, 53, 73, 31, 70, 98,
-        ),
-        Theme::Cursor => c(
-            228, 228, 228, 228, 228, 228, 227, 70, 113, 136, 192, 208, 24, 24, 24, 228, 228, 228,
-        ),
-        Theme::Dracula => c(
-            248, 248, 242, 98, 114, 164, 255, 85, 85, 189, 147, 249, 40, 42, 54, 68, 71, 90,
-        ),
-        Theme::Everforest => c(
-            211, 198, 170, 122, 132, 120, 230, 126, 128, 167, 192, 128, 45, 53, 59, 133, 146, 137,
-        ),
-        Theme::Flexoki => c(
-            206, 205, 195, 111, 110, 105, 209, 77, 65, 218, 112, 44, 16, 15, 15, 87, 86, 83,
-        ),
-        Theme::Github => c(
-            201, 209, 217, 139, 148, 158, 248, 81, 73, 88, 166, 255, 13, 17, 23, 48, 54, 61,
-        ),
-        Theme::Gruvbox => c(
-            235, 219, 178, 146, 131, 116, 251, 73, 52, 131, 165, 152, 40, 40, 40, 102, 92, 84,
-        ),
-        Theme::Kanagawa => c(
-            220, 215, 186, 114, 113, 105, 232, 36, 36, 126, 156, 216, 31, 31, 40, 84, 84, 109,
-        ),
-        Theme::LucentOrng => c(
-            238, 238, 238, 128, 128, 128, 224, 108, 117, 236, 91, 43, 42, 26, 21, 236, 91, 43,
-        ),
-        Theme::Material => c(
-            238, 255, 255, 84, 110, 122, 240, 113, 120, 130, 170, 255, 38, 50, 56, 55, 71, 79,
-        ),
-        Theme::Matrix => c(
-            98, 255, 148, 140, 163, 145, 255, 75, 75, 46, 255, 106, 10, 14, 10, 30, 42, 27,
-        ),
-        Theme::Mercury => c(
-            221, 221, 229, 157, 157, 168, 252, 146, 180, 141, 164, 245, 23, 23, 33, 180, 183, 200,
-        ),
-        Theme::Monokai => c(
-            248, 248, 242, 117, 113, 94, 249, 38, 114, 102, 217, 239, 39, 40, 34, 62, 61, 50,
-        ),
-        Theme::Nightowl => c(
-            214, 222, 235, 95, 126, 151, 239, 83, 80, 130, 170, 255, 1, 22, 39, 95, 126, 151,
-        ),
-        Theme::Nord => c(
-            236, 239, 244, 139, 149, 167, 191, 97, 106, 136, 192, 208, 46, 52, 64, 67, 76, 94,
-        ),
-        Theme::OneDark => c(
-            171, 178, 191, 92, 99, 112, 224, 108, 117, 97, 175, 239, 40, 44, 52, 57, 63, 74,
-        ),
-        Theme::Opencode => c(
-            238, 238, 238, 128, 128, 128, 224, 108, 117, 250, 178, 131, 10, 10, 10, 72, 72, 72,
-        ),
-        Theme::Orng => c(
-            238, 238, 238, 128, 128, 128, 224, 108, 117, 236, 91, 43, 10, 10, 10, 236, 91, 43,
-        ),
-        Theme::OsakaJade => c(
-            193, 196, 151, 83, 104, 91, 255, 83, 69, 45, 213, 183, 17, 28, 24, 61, 74, 68,
-        ),
-        Theme::Palenight => c(
-            166, 172, 205, 103, 110, 149, 240, 113, 120, 130, 170, 255, 41, 45, 62, 50, 54, 74,
-        ),
-        Theme::Rosepine => c(
-            224, 222, 244, 110, 106, 134, 235, 111, 146, 156, 207, 216, 25, 23, 36, 64, 61, 82,
-        ),
-        Theme::Solarized => c(
-            131, 148, 150, 88, 110, 117, 220, 50, 47, 38, 139, 210, 0, 43, 54, 7, 54, 66,
-        ),
-        Theme::Synthwave84 => c(
-            255, 255, 255, 132, 139, 189, 254, 68, 80, 54, 249, 246, 38, 35, 53, 73, 84, 149,
-        ),
-        Theme::Tokyonight => c(
-            200, 211, 245, 130, 139, 184, 255, 117, 127, 130, 170, 255, 26, 27, 38, 115, 122, 162,
-        ),
-        Theme::Vercel => c(
-            237, 237, 237, 135, 135, 135, 229, 72, 77, 0, 112, 243, 0, 0, 0, 31, 31, 31,
-        ),
-        Theme::Vesper => c(
-            255, 255, 255, 160, 160, 160, 255, 128, 128, 255, 199, 153, 16, 16, 16, 40, 40, 40,
-        ),
-        Theme::Zenburn => c(
-            220, 220, 204, 159, 159, 159, 204, 147, 147, 140, 208, 211, 63, 63, 63, 95, 95, 95,
-        ),
-    };
-    let background = Color::Rgb(background.0, background.1, background.2);
-    let primary = Color::Rgb(primary.0, primary.1, primary.2);
-    Palette {
-        fg: Style::default()
-            .fg(Color::Rgb(text.0, text.1, text.2))
-            .bg(background),
-        dim: Style::default()
-            .fg(Color::Rgb(muted.0, muted.1, muted.2))
-            .bg(background),
-        error: Style::default()
-            .fg(Color::Rgb(error.0, error.1, error.2))
-            .bg(background),
-        selected: Style::default()
-            .fg(background)
-            .bg(primary)
-            .add_modifier(Modifier::BOLD),
-        border: Style::default()
-            .fg(Color::Rgb(border.0, border.1, border.2))
-            .bg(background),
-        focus: Style::default().fg(primary).bg(background),
-        background,
-    }
-}
-
-fn c(
-    tr: u8,
-    tg: u8,
-    tb: u8,
-    mr: u8,
-    mg: u8,
-    mb: u8,
-    er: u8,
-    eg: u8,
-    eb: u8,
-    pr: u8,
-    pg: u8,
-    pb: u8,
-    br: u8,
-    bg: u8,
-    bb: u8,
-    xr: u8,
-    xg: u8,
-    xb: u8,
-) -> (
-    (u8, u8, u8),
-    (u8, u8, u8),
-    (u8, u8, u8),
-    (u8, u8, u8),
-    (u8, u8, u8),
-    (u8, u8, u8),
-) {
-    (
-        (tr, tg, tb),
-        (mr, mg, mb),
-        (er, eg, eb),
-        (pr, pg, pb),
-        (br, bg, bb),
-        (xr, xg, xb),
-    )
 }
 
 fn query_update() -> UpdateCheck {
@@ -1800,129 +1677,101 @@ fn settings_path() -> Option<std::path::PathBuf> {
     Some(dir.join("tui-settings.json"))
 }
 
-fn library_block(title: &str, focused: bool, palette: &Palette) -> Block<'static> {
-    Block::default()
-        .borders(Borders::ALL)
-        .title(Line::from(format!(" {title} ")).centered())
-        .border_style(if focused {
-            palette.focus
-        } else {
-            palette.border
-        })
-        .style(palette.fg)
-}
-
 fn settings_row(cursor: bool, selected: bool, label: &str, palette: &Palette) -> Line<'static> {
-    let mark = if selected { "[x]" } else { "[ ]" };
-    let pointer = if cursor { ">" } else { " " };
-    let style = if cursor { palette.selected } else { palette.fg };
+    let mark = if selected { "●" } else { "○" };
+    let pointer = if cursor { "▸" } else { " " };
+    let style = if cursor {
+        palette.selected
+    } else if selected {
+        Style::default().fg(palette.accent_color)
+    } else {
+        Style::default().fg(palette.text_color)
+    };
     Line::from(format!("{pointer} {mark} {label}")).style(style)
 }
 
 fn menu_row(cursor: bool, label: &str, value: &str, palette: &Palette) -> Line<'static> {
-    let pointer = if cursor { ">" } else { " " };
-    let style = if cursor { palette.selected } else { palette.fg };
+    let pointer = if cursor { "▸" } else { " " };
+    let style = if cursor {
+        palette.selected
+    } else {
+        Style::default().fg(palette.text_color)
+    };
     Line::from(format!("{pointer} {label}   {value}")).style(style)
 }
 
-fn bordered(title: &str, focused: bool, palette: &Palette) -> Block<'static> {
-    let title = title.to_string();
-    Block::default()
-        .borders(Borders::ALL)
-        .title(title)
-        .border_style(if focused {
-            palette.focus
-        } else {
-            palette.border
-        })
-        .style(palette.fg)
-}
-
-fn query_line(placeholder: &str, value: &str, editing: bool, palette: &Palette) -> Line<'static> {
-    Line::from(query_span(placeholder, value, editing, palette))
-}
-
-fn query_span(placeholder: &str, value: &str, editing: bool, palette: &Palette) -> Span<'static> {
-    let cursor = if editing { "▍" } else { "" };
-    if value.is_empty() && !editing {
-        Span::styled(format!("/ {placeholder}"), palette.dim)
-    } else {
-        Span::styled(format!("/ {value}{cursor}"), palette.fg)
+fn achievement_detail_lines(
+    achievement: &AchievementInfo,
+    language: Language,
+    palette: &Palette,
+) -> Vec<Line<'static>> {
+    let mut lines = Vec::new();
+    if !achievement.description.is_empty() {
+        lines.push(Line::from(Span::styled(
+            achievement.description.clone(),
+            Style::default().fg(palette.text_color),
+        )));
     }
-}
-
-fn progress_bar(done: usize, total: usize, width: usize) -> String {
-    if width == 0 {
-        return String::new();
-    }
-    let filled = if total == 0 {
-        0
-    } else {
-        done.saturating_mul(width) / total
-    };
-    let filled = filled.min(width);
-    format!("{}{}", "█".repeat(filled), "░".repeat(width - filled))
-}
-
-fn achievement_detail(achievement: &AchievementInfo, language: Language) -> String {
-    let mut meta = achievement.id.clone();
+    let mut meta = vec![Span::styled(
+        achievement.id.clone(),
+        Style::default().fg(palette.muted_color),
+    )];
     if achievement.permission != 0 {
-        meta.push_str(" · ");
-        meta.push_str(text::t(language, Id::Protected));
+        meta.push(Span::raw("  "));
+        meta.push(badge(
+            text::t(language, Id::Protected),
+            palette.warn_color,
+            palette.muted_bg,
+        ));
     }
     if let Some(percent) = achievement.global_achieved_percent {
-        meta.push_str(" · ");
-        meta.push_str(&text::of_players(language, percent));
+        meta.push(Span::styled(
+            format!("  · {}", text::of_players(language, percent)),
+            Style::default().fg(palette.muted_color),
+        ));
     }
-    if achievement.description.is_empty() {
-        meta
-    } else {
-        format!("{}\n{meta}", achievement.description)
-    }
+    lines.push(Line::from(meta));
+    lines
 }
 
-fn stat_detail(stat: &StatInfo, language: Language) -> String {
-    let mut meta = stat.id().to_string();
+fn stat_detail_lines(stat: &StatInfo, language: Language, palette: &Palette) -> Vec<Line<'static>> {
+    let mut meta = vec![Span::styled(
+        stat.id().to_string(),
+        Style::default().fg(palette.muted_color),
+    )];
     if stat.permission() & 2 != 0 {
-        meta.push_str(" · ");
-        meta.push_str(text::t(language, Id::Protected));
+        meta.push(Span::raw("  "));
+        meta.push(badge(
+            text::t(language, Id::Protected),
+            palette.warn_color,
+            palette.muted_bg,
+        ));
     }
     let increment_only = match stat {
         StatInfo::Integer(stat) => stat.is_increment_only,
         StatInfo::Float(stat) => stat.is_increment_only,
     };
     if increment_only {
-        meta.push_str(" · ");
-        meta.push_str(text::t(language, Id::IncrementOnly));
+        meta.push(Span::raw("  "));
+        meta.push(badge(
+            text::t(language, Id::IncrementOnly),
+            palette.accent_color,
+            palette.muted_bg,
+        ));
     }
-    meta
+    vec![Line::from(meta)]
 }
 
 fn help_row(key: &str, label: &str, palette: &Palette) -> Line<'static> {
     Line::from(vec![
-        Span::styled(format!("  {key:<6}"), palette.focus),
-        Span::styled(label.to_string(), palette.dim),
+        Span::styled(
+            format!("  {key:<7}"),
+            Style::default()
+                .fg(palette.accent_color)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(label.to_string(), Style::default().fg(palette.muted_color)),
     ])
-}
-
-fn button(label: &str, focused: bool, palette: &Palette) -> Span<'static> {
-    let text = format!(" {label} ");
-    if focused {
-        Span::styled(text, palette.selected)
-    } else {
-        Span::styled(text, palette.dim)
-    }
-}
-
-fn centered(area: Rect, width: u16, height: u16) -> Rect {
-    let width = width.min(area.width);
-    let height = height.min(area.height);
-    Rect {
-        x: area.x + area.width.saturating_sub(width) / 2,
-        y: area.y + area.height.saturating_sub(height) / 2,
-        width,
-        height,
-    }
 }
 
 fn sorted_apps(mut apps: Vec<AppModel>) -> Vec<AppModel> {

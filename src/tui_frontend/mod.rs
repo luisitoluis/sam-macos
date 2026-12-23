@@ -13,7 +13,11 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+//! Terminal user interface styled to match the native macOS studio GUI.
+
+mod theme;
 mod tui;
+mod widgets;
 mod worker;
 
 pub fn main() -> std::process::ExitCode {
